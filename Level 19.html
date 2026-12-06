@@ -1,0 +1,501 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Level 19</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: the whole gift is one tall terminal poster drawn on a canvas as a grid of characters,
+   with three commands under it (blow, save --png, replay). Single dark look by choice. */
+:root{
+  --bg:#071012; --fg:#cfe3dc; --line:#3b5d59; --mute:#6f8c88;
+  --flame:#ff5a36; --wax:#ffd166; --mint:#3fb8af;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,'Courier New',monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:14px;line-height:1.6;-webkit-text-size-adjust:100%}
+.wrap{width:100%;max-width:560px;margin:0 auto;padding-block:1rem 3rem;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+#scene{display:block;width:100%;height:auto;aspect-ratio:48 / 87.5;background:var(--bg);border:1px solid var(--line);border-radius:4px;touch-action:manipulation}
+.cmds{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.cmd{appearance:none;background:transparent;border:1px solid var(--line);color:var(--fg);font:500 .9rem/1 var(--mono);padding:.8rem 1rem;border-radius:4px;cursor:pointer}
+.cmd::before{content:"$ ";color:var(--flame)}
+.cmd:hover{border-color:var(--mint)}
+.cmd:focus-visible{outline:2px solid var(--wax);outline-offset:3px}
+.cmd:disabled{opacity:.5;cursor:default}
+.status{margin:14px 0 0;color:var(--mute);font-size:.8rem;min-height:1.6em}
+.hint{margin:6px 0 0;color:var(--mute);font-size:.78rem}
+#shot{position:fixed;inset:0;z-index:30;background:rgba(3,8,9,.94);display:grid;place-items:center;overflow:auto;padding-block:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-bottom,0px));padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+.shot-in{display:grid;gap:12px;justify-items:center;max-width:520px;width:100%}
+.shot-in img{max-width:100%;max-height:76vh;height:auto;border:1px solid var(--line);border-radius:4px}
+.shot-in p{margin:0;color:var(--mute);font-size:.82rem;text-align:center}
+</style>
+
+<main class="wrap">
+  <canvas id="scene" role="img" aria-label="ภาพ ASCII เค้กวันเกิดที่มีเทียน 19 เล่ม พร้อมโค้ดอวยพร"></canvas>
+  <div class="cmds">
+    <button class="cmd" id="blow" type="button">blow</button>
+    <button class="cmd" id="save" type="button">save --png</button>
+    <button class="cmd" id="replay" type="button">replay</button>
+  </div>
+  <p class="status" id="status" aria-live="polite"></p>
+  <p class="hint">แตะที่เปลวไฟบนเค้กเพื่อดับทีละเล่มก็ได้</p>
+</main>
+
+<div id="shot" hidden>
+  <div class="shot-in">
+    <img id="shotImg" alt="level-19.png">
+    <p>กดค้างที่ภาพแล้วเลือกบันทึกรูป หรือคลิกขวาแล้ว Save image</p>
+    <button class="cmd" id="shotClose" type="button">close</button>
+  </div>
+</div>
+
+<script>
+var COLS = 48, ROWS = 50, ASPECT = 1.75;
+var C = { bg:'#071012', fg:'#cfe3dc', line:'#3b5d59', mute:'#6f8c88', flame:'#ff5a36', wax:'#ffd166', mint:'#3fb8af' };
+var BIRTH = new Date('2007-12-07T00:00:00+07:00');
+var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+var $ = function(id){ return document.getElementById(id); };
+var cv = $('scene'), ctx = cv.getContext('2d');
+
+function hh(a, b, c){
+  var x = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
+  x = Math.imul(x ^ (x >>> 13), 1274126177);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967295;
+}
+function clamp(v, a, b){ return v < a ? a : v > b ? b : v; }
+function pad2(n){ return n < 10 ? '0' + n : '' + n; }
+
+/* ---- pixel fonts ---- */
+var BIG = {
+  '1': ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  '9': ['.###.', '#...#', '#...#', '.####', '....#', '....#', '.###.']
+};
+var LET = {
+  H: ['#.#', '#.#', '###', '#.#', '#.#'],
+  A: ['.#.', '#.#', '###', '#.#', '#.#'],
+  P: ['##.', '#.#', '##.', '#..', '#..'],
+  Y: ['#.#', '#.#', '.#.', '.#.', '.#.'],
+  B: ['##.', '#.#', '##.', '#.#', '##.'],
+  I: ['###', '.#.', '.#.', '.#.', '###'],
+  R: ['##.', '#.#', '##.', '#.#', '#.#'],
+  T: ['###', '.#.', '.#.', '.#.', '.#.'],
+  D: ['##.', '#.#', '#.#', '#.#', '##.']
+};
+
+/* ---- state ---- */
+var CANDLE_COL = function(i){ return 5 + 2 * i; };
+var state = { t0: 0, candles: [], done: false, doneAt: null, parts: [] };
+function resetState(now){
+  state.t0 = now; state.done = false; state.doneAt = null; state.parts = [];
+  state.candles = [];
+  for (var i = 0; i < 19; i++) state.candles.push({ outAt: null });
+}
+var CODE = [
+  'const today = "2026-12-07";',
+  'let age = 18;',
+  'if (today === birthday) age++;',
+  'console.log(age);          // -> 19',
+  '// TODO: make a wish, then blow the candles',
+  '// candles: 0  ->  wish.accepted = true',
+  '$ git commit -m "level up: 19"'
+];
+
+/* ---- grid helpers ---- */
+function makeGrid(){
+  var g = [];
+  for (var r = 0; r < ROWS; r++) g.push(new Array(COLS).fill(null));
+  return g;
+}
+function put(g, r, c, s, col){
+  if (r < 0 || r >= ROWS) return;
+  for (var i = 0; i < s.length; i++) {
+    var cc = c + i;
+    if (cc < 0 || cc >= COLS || s[i] === ' ') continue;
+    g[r][cc] = [s[i], col];
+  }
+}
+var KW = { 'const': 1, 'let': 1, 'if': 1 };
+function tokColor(t){
+  if (t.slice(0, 2) === '//') return C.mute;
+  if (t[0] === '"') return C.mint;
+  if (KW[t]) return C.flame;
+  if (/^\d/.test(t)) return C.wax;
+  if (t === '$' || t === '>') return C.flame;
+  if (t === 'console' || t === 'git') return C.mint;
+  return C.fg;
+}
+function putCode(g, r, c, s){
+  var re = /\/\/.*|"[^"]*"?|[A-Za-z_]\w*|\d+|\s+|./g, m, x = c;
+  while ((m = re.exec(s))) {
+    var t = m[0];
+    if (t.trim()) put(g, r, x, t, tokColor(t));
+    x += t.length;
+  }
+}
+function border(n, l, mid, rr){ return l + new Array(n - 1).join(mid) + rr; }
+
+function uptime(){
+  var diff = Date.now() - BIRTH.getTime();
+  var d = Math.floor(diff / 864e5), rem = diff - d * 864e5;
+  var h = Math.floor(rem / 36e5), m = Math.floor((rem % 36e5) / 6e4), s = Math.floor((rem % 6e4) / 1000);
+  return d + 'd ' + pad2(h) + ':' + pad2(m) + ':' + pad2(s);
+}
+
+function codeLines(tType, doneT){
+  var t = 5.8, CPS = 38, out = [], cursor = null;
+  for (var i = 0; i < CODE.length; i++) {
+    var start = t;
+    if (i >= 5) {
+      if (doneT === null) break;
+      start = Math.max(t, doneT + 0.4);
+    }
+    var len = CODE[i].length;
+    var n = clamp(Math.floor((tType - start) * CPS), 0, len);
+    if (n <= 0) break;
+    out.push(CODE[i].slice(0, n));
+    cursor = { row: i, col: n };
+    if (n < len) break;
+    t = start + len / CPS + 0.15;
+  }
+  return { lines: out, cursor: cursor };
+}
+
+function buildGrid(s){
+  var g = makeGrid(), tT = s.tType, tA = s.tAnim, now = s.now;
+
+  /* header */
+  put(g, 0, 0, border(COLS, '+', '-', '+'), C.line);
+  put(g, 1, 0, '|', C.line); put(g, 1, COLS - 1, '|', C.line);
+  put(g, 1, 2, '(o)', C.flame); put(g, 1, 5, '(o)', C.wax); put(g, 1, 8, '(o)', C.mint);
+  put(g, 1, 12, 'birthday.sh', C.fg);
+  put(g, 1, COLS - 13, '2026-12-07', C.mute);
+  put(g, 2, 0, border(COLS, '+', '-', '+'), C.line);
+
+  /* boot lines */
+  var l4 = '$ ./birthday.sh --year 2026';
+  var n4 = clamp(Math.floor((tT - 0.2) * 30), 0, l4.length);
+  if (n4 > 0) putCode(g, 4, 1, l4.slice(0, n4));
+  if (tT >= 1.2) {
+    var p = clamp((tT - 1.2) / 1.2, 0, 1), f = Math.round(p * 20);
+    put(g, 5, 1, '>', C.flame);
+    put(g, 5, 3, 'loading level_19 [', C.fg);
+    put(g, 5, 21, new Array(f + 1).join('#'), C.mint);
+    put(g, 5, 21 + f, new Array(20 - f + 1).join('.'), C.line);
+    var pc = String(Math.round(p * 100)); while (pc.length < 3) pc = ' ' + pc;
+    put(g, 5, 41, '] ' + pc + '%', C.fg);
+  }
+  if (tT >= 2.5) {
+    put(g, 6, 1, '>', C.flame);
+    put(g, 6, 3, 'uptime:', C.fg);
+    put(g, 6, 11, uptime(), C.wax);
+    put(g, 6, 27, 'since 2007-12-07', C.mute);
+  }
+
+  /* big 19 */
+  if (tT >= 2.6) {
+    var rows = clamp(Math.floor((tT - 2.6) * 14), 0, 7);
+    var gl = ['1', '9'], gc = [13, 25];
+    for (var r = 0; r < rows; r++) {
+      for (var gi = 0; gi < 2; gi++) {
+        var rowStr = BIG[gl[gi]][r];
+        for (var px = 0; px < 5; px++) {
+          if (rowStr[px] !== '#') continue;
+          for (var k = 0; k < 2; k++) {
+            var cc = gc[gi] + px * 2 + k, rr = 8 + r;
+            var bit = hh(rr, cc, Math.floor(tA * 6)) < 0.5 ? '0' : '1';
+            var sw = ((rr * 3 + cc - tA * 16) % 36 + 36) % 36;
+            g[rr][cc] = [bit, sw < 5 ? C.wax : C.flame];
+          }
+        }
+      }
+    }
+  }
+
+  /* banner words */
+  function word(txt, r0, tStart, col){
+    if (tT < tStart) return;
+    var rows = clamp(Math.floor((tT - tStart) * 11), 0, 5);
+    var w = txt.length * 4 - 1, c0 = Math.floor((COLS - w) / 2);
+    for (var r = 0; r < rows; r++) {
+      for (var li = 0; li < txt.length; li++) {
+        var row = LET[txt[li]][r];
+        for (var px = 0; px < 3; px++) {
+          if (row[px] !== '#') continue;
+          var cc = c0 + li * 4 + px;
+          var chs = ['#', '#', '#', '%', '@'];
+          g[r0 + r][cc] = [chs[Math.floor(hh(r0 + r, cc, Math.floor(tA * 3)) * 5) % 5], col];
+        }
+      }
+    }
+  }
+  word('HAPPY', 16, 3.4, C.mint);
+  word('BIRTHDAY', 22, 3.9, C.wax);
+
+  /* cake */
+  function vis(k){ return tT >= 4.2 + k * 0.08; }
+  var CL = 3, CR = 43, CW = CR - CL + 1;
+  if (vis(0)) put(g, 31, CL, border(CW, '+', '-', '+'), C.fg);
+  if (vis(1)) {
+    put(g, 32, CL, '|', C.fg); put(g, 32, CR, '|', C.fg);
+    var wv = ['~', '-', '~', '_'], sh = Math.floor(tA * 3);
+    for (var k2 = 0; k2 < CW - 2; k2++) put(g, 32, CL + 1 + k2, wv[(k2 + sh) % 4], C.wax);
+  }
+  if (vis(2)) {
+    put(g, 33, CL, '|', C.fg); put(g, 33, CR, '|', C.fg);
+    put(g, 33, 7, 'HAPPY BIRTHDAY * 19 * 2026-12-07', C.fg);
+    put(g, 33, 24, '19', C.flame);
+  }
+  if (vis(3)) put(g, 34, 1, border(45, '+', '-', '+'), C.fg);
+  var sp = ['.', ',', ':', ';', '*', '+'], spc = [C.flame, C.wax, C.mint, C.fg];
+  for (var sr = 35; sr <= 36; sr++) {
+    if (!vis(sr - 31)) continue;
+    put(g, sr, 1, '|', C.fg); put(g, sr, 45, '|', C.fg);
+    for (var sc = 2; sc <= 44; sc++) {
+      if (hh(sr, sc, 99) < 0.3) continue;
+      var h1 = hh(sr, sc, Math.floor(tA * 1.5));
+      put(g, sr, sc, sp[Math.floor(h1 * 6) % 6], spc[Math.floor(hh(sr, sc, 7) * 4) % 4]);
+    }
+  }
+  if (vis(6)) put(g, 37, 1, border(45, '+', '-', '+'), C.fg);
+  if (vis(7)) put(g, 38, 0, '\\' + new Array(47).join('_') + '/', C.line);
+
+  /* candles, flames, smoke */
+  if (tT >= 4.4) {
+    for (var i = 0; i < 19; i++) {
+      var col = CANDLE_COL(i), cd = s.candles[i];
+      put(g, 30, col, '|', i % 2 ? C.fg : C.mint);
+      var out = cd.outAt !== null && now >= cd.outAt;
+      if (!out) {
+        if (tT >= 4.6 + i * 0.07) {
+          var fk = Math.floor(tA * 8 + i * 3);
+          put(g, 29, col, hh(i, fk, 1) < 0.5 ? '(' : ')', C.flame);
+          put(g, 28, col, ["'", '^', '.', '`'][Math.floor(hh(i, fk, 2) * 4) % 4], C.wax);
+        }
+      } else {
+        var age = now - cd.outAt;
+        var dx = hh(i, 5, 5) < 0.5 ? -1 : 1;
+        if (age < 0.45) put(g, 29, col, ';', C.mute);
+        else if (age < 0.9) put(g, 28, col + dx * 0, ':', C.mute);
+        else if (age < 1.4) put(g, 27, col + dx, '.', C.line);
+      }
+    }
+  }
+
+  /* code panel */
+  if (tT >= 5.6) {
+    var title = '+--[ wish.js ]';
+    put(g, 40, 0, title + new Array(COLS - title.length).join('-') + '+', C.line);
+    for (var rr2 = 41; rr2 <= 47; rr2++) { put(g, rr2, 0, '|', C.line); put(g, rr2, COLS - 1, '|', C.line); }
+    put(g, 48, 0, border(COLS, '+', '-', '+'), C.line);
+    var cl = codeLines(tT, s.doneT);
+    for (var li2 = 0; li2 < cl.lines.length; li2++) putCode(g, 41 + li2, 2, cl.lines[li2]);
+    if (cl.cursor && (Math.floor(tA * 2) % 2 === 0 || reduce)) put(g, 41 + cl.cursor.row, 2 + cl.cursor.col, '_', C.wax);
+  }
+  put(g, 49, 8, '// 07.12.2026  //  made with 0s and 1s', C.mute);
+  return g;
+}
+
+function draw(c2, Wpx, s){
+  var cw = Wpx / COLS, chh = cw * ASPECT, fs = cw / 0.6;
+  c2.globalAlpha = 1;
+  c2.fillStyle = C.bg;
+  c2.fillRect(0, 0, Wpx, chh * ROWS);
+  c2.font = '500 ' + fs + 'px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+  c2.textAlign = 'center';
+  c2.textBaseline = 'middle';
+  var g = buildGrid(s), tA = s.tAnim;
+
+  /* binary rain behind everything */
+  c2.fillStyle = C.mint;
+  for (var c = 0; c < COLS; c++) {
+    var speed = 4 + hh(c, 1, 1) * 8, span = ROWS + 14;
+    var head = ((tA * speed + hh(c, 2, 2) * span) % span) - 4;
+    for (var k = 0; k < 10; k++) {
+      var r = Math.floor(head) - k;
+      if (r < 3 || r >= ROWS || g[r][c]) continue;
+      c2.globalAlpha = (1 - k / 10) * 0.2;
+      c2.fillText(hh(r, c, Math.floor(tA * 2)) < 0.5 ? '0' : '1', (c + 0.5) * cw, (r + 0.52) * chh);
+    }
+  }
+  c2.globalAlpha = 1;
+
+  for (var rr = 0; rr < ROWS; rr++) {
+    var row = g[rr];
+    for (var cc = 0; cc < COLS; cc++) {
+      var cell = row[cc];
+      if (!cell) continue;
+      c2.fillStyle = cell[1];
+      c2.fillText(cell[0], (cc + 0.5) * cw, (rr + 0.52) * chh);
+    }
+  }
+
+  /* confetti made of characters */
+  var ps = s.parts;
+  for (var i = 0; i < ps.length; i++) {
+    var p = ps[i], life = 4.5, left = life - (s.now - p.born);
+    if (left <= 0) continue;
+    c2.globalAlpha = clamp(left / 1.2, 0, 1);
+    c2.fillStyle = p.col;
+    c2.fillText(p.ch, (p.x + 0.5) * cw, (p.y + 0.5) * chh);
+  }
+  c2.globalAlpha = 1;
+}
+
+/* ---- sizing ---- */
+function fit(){
+  var r = cv.getBoundingClientRect();
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = Math.max(240, Math.round(r.width * dpr));
+  cv.width = w;
+  cv.height = Math.round(w / COLS * ASPECT * ROWS);
+}
+
+/* ---- interaction ---- */
+var statusEl = $('status'), blowBtn = $('blow');
+function nowSec(){ return performance.now() / 1000; }
+function litCount(now){
+  var n = 0;
+  state.candles.forEach(function(c){ if (c.outAt === null || now < c.outAt) n++; });
+  return n;
+}
+function blowAll(){
+  var now = nowSec();
+  if (state.done) { relight(); return; }
+  var k = 0;
+  state.candles.forEach(function(c){ if (c.outAt === null) { c.outAt = now + (reduce ? 0 : k * 0.06); k++; } });
+}
+function relight(){
+  state.candles.forEach(function(c){ c.outAt = null; });
+  state.done = false; state.doneAt = null; state.parts = [];
+}
+function replay(){ resetState(nowSec()); }
+function snuff(i){
+  var c = state.candles[i];
+  if (c && c.outAt === null) c.outAt = nowSec();
+}
+cv.addEventListener('pointerdown', function(e){
+  var r = cv.getBoundingClientRect();
+  var col = Math.floor((e.clientX - r.left) / r.width * COLS);
+  var row = Math.floor((e.clientY - r.top) / r.height * ROWS);
+  if (row < 27 || row > 31) return;
+  var i = clamp(Math.round((col - 5) / 2), 0, 18);
+  if (Math.abs(col - CANDLE_COL(i)) <= 1) snuff(i);
+});
+blowBtn.addEventListener('click', blowAll);
+$('replay').addEventListener('click', replay);
+
+function spawnConfetti(now){
+  var chars = '*+#@%&01<>/{};=';
+  var cols = [C.flame, C.wax, C.mint, C.fg];
+  for (var i = 0; i < 110; i++) {
+    state.parts.push({
+      x: 24, y: 29,
+      vx: (Math.random() - 0.5) * 46, vy: -(14 + Math.random() * 30),
+      ch: chars[i % chars.length], col: cols[i % 4], born: now
+    });
+  }
+}
+
+/* ---- loop ---- */
+var last = 0, lastDraw = 0, lastLabel = '';
+function frame(){
+  var now = nowSec();
+  var dt = clamp(now - (last || now), 0, 0.1);
+  last = now;
+  var lit = litCount(now);
+  var allMarked = state.candles.every(function(c){ return c.outAt !== null; });
+  if (!state.done && allMarked && lit === 0) {
+    state.done = true; state.doneAt = now;
+    if (!reduce) spawnConfetti(now);
+  }
+  for (var i = state.parts.length - 1; i >= 0; i--) {
+    var p = state.parts[i];
+    p.vy += 38 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= 0.995;
+    if (p.y > ROWS + 2 || now - p.born > 4.5) state.parts.splice(i, 1);
+  }
+  var label = state.done ? 'candles: 0 lit  [ wish.accepted = true ]' : 'candles: ' + lit + ' lit';
+  if (label !== lastLabel) { statusEl.textContent = label; lastLabel = label; }
+  var bl = state.done ? 'relight' : 'blow';
+  if (blowBtn.textContent !== bl) blowBtn.textContent = bl;
+
+  if (now - lastDraw >= 1 / 30 || reduce) {
+    lastDraw = now;
+    draw(ctx, cv.width, {
+      tType: reduce ? 1e6 : now - state.t0,
+      tAnim: reduce ? 0 : now,
+      now: now,
+      candles: state.candles,
+      parts: state.parts,
+      doneT: state.done ? state.doneAt - state.t0 : null
+    });
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---- save as PNG ---- */
+var noteTimer = 0;
+function note(msg){
+  statusEl.textContent = msg; lastLabel = msg;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(function(){ lastLabel = ''; }, 2500);
+}
+function renderBlob(){
+  return new Promise(function(resolve, reject){
+    var off = document.createElement('canvas');
+    var W = 1080;
+    off.width = W; off.height = Math.round(W / COLS * ASPECT * ROWS);
+    var c2 = off.getContext('2d');
+    var now = nowSec();
+    draw(c2, W, {
+      tType: 1e6, tAnim: now, now: now,
+      candles: state.candles, parts: state.parts,
+      doneT: state.done ? 0 : null
+    });
+    off.toBlob(function(b){ b ? resolve(b) : reject(new Error('toBlob')); }, 'image/png');
+  });
+}
+function showShot(blob){
+  var url = URL.createObjectURL(blob);
+  $('shotImg').src = url;
+  $('shot').hidden = false;
+}
+$('shotClose').addEventListener('click', function(){ $('shot').hidden = true; });
+$('save').addEventListener('click', function(){
+  var btn = $('save'); btn.disabled = true;
+  var fontReady = (document.fonts && document.fonts.load)
+    ? document.fonts.load('500 20px "JetBrains Mono"').catch(function(){}) : Promise.resolve();
+  fontReady.then(renderBlob).then(function(blob){
+    var useP = (window.claude && window.claude.use) ? window.claude.use('downloads').catch(function(){ return null; }) : Promise.resolve(null);
+    return useP.then(function(dl){
+      if (!dl) { showShot(blob); return; }
+      return dl.save({ filename: 'level-19-2026-12-07.png', data: blob }).then(function(){
+        note('saved: level-19-2026-12-07.png');
+      }, function(err){
+        if (err && err.code === 'declined') { note('save cancelled'); return; }
+        showShot(blob);
+      });
+    });
+  }).catch(function(){ note('save failed, try again'); }).then(function(){ btn.disabled = false; });
+});
+
+/* ---- boot ---- */
+function start(){
+  fit();
+  resetState(nowSec());
+  last = nowSec();
+  requestAnimationFrame(frame);
+}
+if (window.ResizeObserver) new ResizeObserver(fit).observe(cv);
+else window.addEventListener('resize', fit);
+var booted = false;
+function go(){ if (booted) return; booted = true; start(); }
+if (document.fonts && document.fonts.load) {
+  document.fonts.load('500 20px "JetBrains Mono"').then(go, go);
+  setTimeout(go, 1500);
+} else go();
+</script>
+
+</body></html>
